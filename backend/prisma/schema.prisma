@@ -1,0 +1,163 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model User {
+  id        String   @id @default(uuid()) @map("user_id") @db.Char(36)
+  email     String   @unique @db.VarChar(255)
+  password  String   @db.VarChar(255)
+  fullName  String   @map("full_name") @db.VarChar(255)
+  role      Role     @default(STUDENT)
+  credits   Int      @default(50)
+
+  instructedCourses Course[]     @relation("InstructorCourses")
+  uploadedVideos    Video[]      @relation("UploaderVideos")
+  enrollments       Enrollment[]
+  reviews           Review[]
+  questions         Question[]
+  answers           Answer[]
+
+  @@map("users")
+}
+
+model Video {
+  id         String   @id @default(uuid()) @map("video_id") @db.Char(36)
+  uploaderId String   @map("uploader_id") @db.Char(36)
+  title      String   @db.VarChar(255)
+  youtubeId  String   @map("youtube_id") @db.VarChar(255)
+
+  uploader   User     @relation("UploaderVideos", fields: [uploaderId], references: [id], onDelete: Cascade)
+  lessons    Lesson[]
+
+  @@map("videos")
+}
+
+model Course {
+  id           String       @id @default(uuid()) @map("course_id") @db.Char(36)
+  instructorId String       @map("instructor_id") @db.Char(36)
+  title        String       @db.VarChar(255)
+  description  String       @db.Text
+  price        Decimal      @db.Decimal(10, 2)
+  status       CourseStatus @default(DRAFT)
+  thumbnailUrl String       @map("thumbnail_url") @db.Text
+
+  instructor  User         @relation("InstructorCourses", fields: [instructorId], references: [id], onDelete: Cascade)
+  sections    Section[]
+  enrollments Enrollment[]
+  reviews     Review[]
+  questions   Question[]
+
+  @@map("courses")
+}
+
+model Section {
+  id       String   @id @default(uuid()) @map("section_id") @db.Char(36)
+  courseId String   @map("course_id") @db.Char(36)
+  title    String   @db.VarChar(255)
+  order    Int      @default(1)
+
+  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons  Lesson[]
+
+  @@map("sections")
+}
+
+model Lesson {
+  id        String   @id @default(uuid()) @map("lesson_id") @db.Char(36)
+  sectionId String   @map("section_id") @db.Char(36)
+  videoId   String?  @map("video_id") @db.Char(36)
+  title     String   @db.VarChar(255)
+  order     Int      @default(1)
+
+  section    Section          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  video      Video?           @relation(fields: [videoId], references: [id], onDelete: SetNull)
+  progresses LessonProgress[]
+
+  @@map("lessons")
+}
+
+model Enrollment {
+  id              String   @id @default(uuid()) @map("enrollment_id") @db.Char(36)
+  studentId       String   @map("student_id") @db.Char(36)
+  courseId        String   @map("course_id") @db.Char(36)
+  progressPercent Int      @default(0) @map("progress_percent")
+  enrolledAt      DateTime @default(now()) @map("enrolled_at")
+
+  student    User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progresses LessonProgress[]
+
+  @@unique([studentId, courseId])
+  @@map("enrollments")
+}
+
+model LessonProgress {
+  id               String  @id @default(uuid()) @map("progress_id") @db.Char(36)
+  enrollmentId     String  @map("enrollment_id") @db.Char(36)
+  lessonId         String  @map("lesson_id") @db.Char(36)
+  isCompleted      Boolean @default(false) @map("is_completed")
+  watchTimeSeconds Int     @default(0) @map("watch_time_seconds")
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson     Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, lessonId])
+  @@map("lesson_progress")
+}
+
+model Review {
+  id        String @id @default(uuid()) @map("review_id") @db.Char(36)
+  courseId  String @map("course_id") @db.Char(36)
+  studentId String @map("student_id") @db.Char(36)
+  rating    Int
+  comment   String @db.Text
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model Question {
+  id        String   @id @default(uuid()) @map("question_id") @db.Char(36)
+  courseId  String   @map("course_id") @db.Char(36)
+  studentId String   @map("student_id") @db.Char(36)
+  title     String   @db.VarChar(255)
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@map("questions")
+}
+
+model Answer {
+  id         String   @id @default(uuid()) @map("answer_id") @db.Char(36)
+  questionId String   @map("question_id") @db.Char(36)
+  userId     String   @map("user_id") @db.Char(36)
+  body       String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("answers")
+}
